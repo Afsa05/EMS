@@ -15,10 +15,19 @@ const profileRoutes = require('./routes/profileRoutes');
 
 const app = express();
 
+const allowedOrigins = new Set(
+  [env.clientUrl, env.nodeEnv !== 'production' ? 'http://127.0.0.1:5173' : null].filter(Boolean)
+);
+
 app.use(helmet());
 app.use(
   cors({
-    origin: env.clientUrl,
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.has(origin)) {
+        return callback(null, true);
+      }
+      return callback(new Error('Not allowed by CORS'));
+    },
     credentials: true,
   })
 );
