@@ -9,8 +9,9 @@ import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
 import Input from '../components/ui/Input';
+import PageHeader from '../components/ui/PageHeader';
 import Select from '../components/ui/Select';
-import Spinner from '../components/ui/Spinner';
+import Skeleton from '../components/ui/Skeleton';
 
 export default function ProfilePage() {
   const { setUser, hasPermission } = useAuth();
@@ -28,53 +29,74 @@ export default function ProfilePage() {
 
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    const loadProfile = async () => {
-      setLoading(true);
-      try {
-        const res = await getProfileApi();
-        const u = res.data?.user;
-        if (u) {
-          setProfile(u);
-          setName(u.name || '');
-          setDepartment(u.department || 'Engineering');
-          setPhone(u.phone || '');
-        }
-      } catch (err) {
-        toast.error(extractApiError(err, 'Failed to load profile'));
-      } finally {
-        setLoading(false);
+  const loadProfile = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const res = await getProfileApi();
+      const u = res.data?.user;
+      if (u) {
+        setProfile(u);
+        setName(u.name || '');
+        setDepartment(u.department || 'Engineering');
+        setPhone(u.phone || '');
       }
-    };
+    } catch (err) {
+      const msg = extractApiError(err, 'Failed to load profile');
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
     loadProfile();
-  }, [toast]);
+  }, []);
+
+  const validateField = (field, val) => {
+    if (field === 'name') {
+      if (!val.trim()) return 'Name is required';
+      if (val.trim().length < 2) return 'Name must be at least 2 characters';
+      return '';
+    }
+    if (field === 'phone') {
+      if (!isValidPhone(val)) return 'Please enter a valid phone number';
+      return '';
+    }
+    if (field === 'currentPassword') {
+      if ((newPassword || confirmPassword) && !val) {
+        return 'Current password is required to change your password';
+      }
+      return '';
+    }
+    if (field === 'newPassword') {
+      if ((currentPassword || confirmPassword) && !val) return 'New password is required';
+      if (val && val.length < 6) return 'New password must be at least 6 characters';
+      return '';
+    }
+    if (field === 'confirmPassword') {
+      if (newPassword && val !== newPassword) return 'Passwords do not match';
+      return '';
+    }
+    return '';
+  };
 
   const validate = () => {
     const errs = {};
-    if (!name.trim()) {
-      errs.name = 'Name is required';
-    } else if (name.trim().length < 2) {
-      errs.name = 'Name must be at least 2 characters';
-    }
-
-    if (!isValidPhone(phone)) {
-      errs.phone = 'Please enter a valid phone number';
-    }
+    const nameErr = validateField('name', name);
+    const phoneErr = validateField('phone', phone);
+    if (nameErr) errs.name = nameErr;
+    if (phoneErr) errs.phone = phoneErr;
 
     if (newPassword || currentPassword || confirmPassword) {
-      if (!currentPassword) {
-        errs.currentPassword = 'Current password is required to change your password';
-      }
-      if (!newPassword) {
-        errs.newPassword = 'New password is required';
-      } else if (newPassword.length < 6) {
-        errs.newPassword = 'New password must be at least 6 characters';
-      }
-      if (newPassword !== confirmPassword) {
-        errs.confirmPassword = 'Passwords do not match';
-      }
+      if (!currentPassword) errs.currentPassword = 'Current password is required to change your password';
+      if (!newPassword) errs.newPassword = 'New password is required';
+      else if (newPassword.length < 6) errs.newPassword = 'New password must be at least 6 characters';
+      if (newPassword !== confirmPassword) errs.confirmPassword = 'Passwords do not match';
     }
 
     setErrors(errs);
@@ -118,153 +140,199 @@ export default function ProfilePage() {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="py-20">
-        <Spinner size="lg" label="Loading profile..." />
-      </div>
-    );
-  }
-
   return (
     <div className="max-w-3xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-white">My Profile</h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-          View your account details and update your personal information.
-        </p>
-      </div>
+      <PageHeader
+        title="My Profile"
+        subtitle="View your account details and update your personal information."
+        breadcrumbs={[{ label: 'My Profile' }]}
+      />
 
-      <Card>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-200 dark:border-slate-800">
+      {loading ? (
+        <Card className="space-y-5">
           <div className="flex items-center gap-4">
-            <div className="h-14 w-14 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-              <UserCircle className="h-8 w-8" />
-            </div>
-            <div>
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white">{profile?.name}</h2>
-              <p className="text-sm text-slate-500 dark:text-slate-400">{profile?.email}</p>
+            <Skeleton className="h-14 w-14 rounded-2xl" />
+            <div className="space-y-2">
+              <Skeleton className="h-5 w-40" />
+              <Skeleton className="h-4 w-56" />
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <Shield className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-            <Badge color="indigo">{profile?.role?.name || 'Member'}</Badge>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4">
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
           </div>
-        </div>
-
-        <form onSubmit={handleSubmit} noValidate className="space-y-6 pt-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Input
-              label="Full Name"
-              name="name"
-              required
-              disabled={!canEdit}
-              value={name}
-              onChange={(e) => {
-                setName(e.target.value);
-                if (errors.name) setErrors({ ...errors, name: '' });
-              }}
-              error={errors.name}
-            />
-
-            <Input
-              label="Email Address"
-              name="email"
-              value={profile?.email || ''}
-              disabled
-              hint="Email cannot be changed here."
-            />
-
-            <Select
-              label="Department"
-              name="department"
-              disabled={!canEdit}
-              value={department}
-              onChange={(e) => setDepartment(e.target.value)}
-              options={DEPARTMENTS.map((d) => ({ value: d, label: d }))}
-            />
-
-            <Input
-              label="Phone Number"
-              name="phone"
-              disabled={!canEdit}
-              value={phone}
-              onChange={(e) => {
-                setPhone(e.target.value);
-                if (errors.phone) setErrors({ ...errors, phone: '' });
-              }}
-              error={errors.phone}
-              placeholder="+1 555-0100"
-            />
-
-            <Input
-              label="Assigned Role"
-              name="role"
-              value={profile?.role?.name || ''}
-              disabled
-              hint="You cannot change your own role."
-            />
-          </div>
-
-          {canEdit && (
-            <div className="pt-5 border-t border-slate-200 dark:border-slate-800 space-y-4">
+        </Card>
+      ) : error ? (
+        <Card className="text-center py-10">
+          <p className="text-sm text-rose-600 dark:text-rose-400 mb-3">{error}</p>
+          <Button onClick={loadProfile}>Retry</Button>
+        </Card>
+      ) : (
+        <Card>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-200 dark:border-slate-800">
+            <div className="flex items-center gap-4">
+              <div className="h-14 w-14 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                <UserCircle className="h-8 w-8" />
+              </div>
               <div>
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                  Change Password (Optional)
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Leave these fields blank if you do not want to change your password.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <Input
-                  label="Current Password"
-                  name="currentPassword"
-                  type="password"
-                  value={currentPassword}
-                  onChange={(e) => {
-                    setCurrentPassword(e.target.value);
-                    if (errors.currentPassword) setErrors({ ...errors, currentPassword: '' });
-                  }}
-                  error={errors.currentPassword}
-                />
-                <Input
-                  label="New Password"
-                  name="newPassword"
-                  type="password"
-                  value={newPassword}
-                  onChange={(e) => {
-                    setNewPassword(e.target.value);
-                    if (errors.newPassword) setErrors({ ...errors, newPassword: '' });
-                  }}
-                  error={errors.newPassword}
-                />
-                <Input
-                  label="Confirm Password"
-                  name="confirmPassword"
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(e) => {
-                    setConfirmPassword(e.target.value);
-                    if (errors.confirmPassword) setErrors({ ...errors, confirmPassword: '' });
-                  }}
-                  error={errors.confirmPassword}
-                />
+                <h2 className="text-lg font-bold text-slate-900 dark:text-white">{profile?.name}</h2>
+                <p className="text-sm text-slate-500 dark:text-slate-400">{profile?.email}</p>
               </div>
             </div>
-          )}
-
-          {canEdit && (
-            <div className="flex justify-end pt-2">
-              <Button type="submit" loading={saving}>
-                <Save className="h-4 w-4" />
-                Save Profile
-              </Button>
+            <div className="flex items-center gap-2">
+              <Shield className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+              <Badge color="indigo">{profile?.role?.name || 'Member'}</Badge>
             </div>
-          )}
-        </form>
-      </Card>
+          </div>
+
+          <form onSubmit={handleSubmit} noValidate className="space-y-6 pt-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Input
+                label="Full Name"
+                name="name"
+                required
+                disabled={!canEdit}
+                value={name}
+                onBlur={() => setErrors((prev) => ({ ...prev, name: validateField('name', name) }))}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setName(val);
+                  if (errors.name) setErrors({ ...errors, name: validateField('name', val) });
+                }}
+                error={errors.name}
+              />
+
+              <Input
+                label="Email Address"
+                name="email"
+                value={profile?.email || ''}
+                disabled
+                hint="Email cannot be changed here."
+              />
+
+              <Select
+                label="Department"
+                name="department"
+                disabled={!canEdit}
+                value={department}
+                onChange={(e) => setDepartment(e.target.value)}
+                options={DEPARTMENTS.map((d) => ({ value: d, label: d }))}
+              />
+
+              <Input
+                label="Phone Number"
+                name="phone"
+                disabled={!canEdit}
+                value={phone}
+                onBlur={() => setErrors((prev) => ({ ...prev, phone: validateField('phone', phone) }))}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setPhone(val);
+                  if (errors.phone) setErrors({ ...errors, phone: validateField('phone', val) });
+                }}
+                error={errors.phone}
+                placeholder="+1 555-0100"
+              />
+
+              <Input
+                label="Assigned Role"
+                name="role"
+                value={profile?.role?.name || ''}
+                disabled
+                hint="You cannot change your own role."
+              />
+            </div>
+
+            {canEdit && (
+              <div className="pt-5 border-t border-slate-200 dark:border-slate-800 space-y-4">
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                    Change Password (Optional)
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Leave these fields blank if you do not want to change your password.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <Input
+                    label="Current Password"
+                    name="currentPassword"
+                    type="password"
+                    showPasswordToggle
+                    value={currentPassword}
+                    onBlur={() =>
+                      setErrors((prev) => ({
+                        ...prev,
+                        currentPassword: validateField('currentPassword', currentPassword),
+                      }))
+                    }
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setCurrentPassword(val);
+                      if (errors.currentPassword)
+                        setErrors({ ...errors, currentPassword: validateField('currentPassword', val) });
+                    }}
+                    error={errors.currentPassword}
+                  />
+                  <Input
+                    label="New Password"
+                    name="newPassword"
+                    type="password"
+                    showPasswordToggle
+                    value={newPassword}
+                    onBlur={() =>
+                      setErrors((prev) => ({
+                        ...prev,
+                        newPassword: validateField('newPassword', newPassword),
+                      }))
+                    }
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setNewPassword(val);
+                      if (errors.newPassword)
+                        setErrors({ ...errors, newPassword: validateField('newPassword', val) });
+                    }}
+                    error={errors.newPassword}
+                    hint="Minimum 6 characters."
+                  />
+                  <Input
+                    label="Confirm Password"
+                    name="confirmPassword"
+                    type="password"
+                    showPasswordToggle
+                    value={confirmPassword}
+                    onBlur={() =>
+                      setErrors((prev) => ({
+                        ...prev,
+                        confirmPassword: validateField('confirmPassword', confirmPassword),
+                      }))
+                    }
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setConfirmPassword(val);
+                      if (errors.confirmPassword)
+                        setErrors({ ...errors, confirmPassword: validateField('confirmPassword', val) });
+                    }}
+                    error={errors.confirmPassword}
+                  />
+                </div>
+              </div>
+            )}
+
+            {canEdit && (
+              <div className="flex justify-end pt-2">
+                <Button type="submit" loading={saving}>
+                  <Save className="h-4 w-4" />
+                  Save Profile
+                </Button>
+              </div>
+            )}
+          </form>
+        </Card>
+      )}
     </div>
   );
 }

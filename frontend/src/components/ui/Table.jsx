@@ -1,4 +1,4 @@
-import Spinner from './Spinner';
+import { TableSkeleton } from './Skeleton';
 import EmptyState from './EmptyState';
 
 export default function Table({
@@ -7,29 +7,28 @@ export default function Table({
   loading = false,
   emptyTitle = 'No data found',
   emptyDescription = '',
+  emptyAction = null,
   keyField = '_id',
 }) {
   if (loading) {
-    return (
-      <div className="py-14 flex items-center justify-center">
-        <Spinner size="md" label="Loading records..." />
-      </div>
-    );
+    return <TableSkeleton rows={6} cols={Math.max(4, columns.length || 5)} />;
   }
 
   if (!data || data.length === 0) {
-    return <EmptyState title={emptyTitle} description={emptyDescription} />;
+    return (
+      <EmptyState title={emptyTitle} description={emptyDescription} action={emptyAction} />
+    );
   }
 
   return (
-    <div className="overflow-x-auto">
+    <div className="overflow-auto max-h-[65vh]">
       <table className="w-full text-left border-collapse">
-        <thead>
-          <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
+        <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-800 shadow-[inset_0_-1px_0_0_rgba(226,232,240,1)] dark:shadow-[inset_0_-1px_0_0_rgba(30,41,59,1)]">
+          <tr>
             {columns.map((col) => (
               <th
                 key={col.key}
-                className={`px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 ${col.headerClassName || ''}`}
+                className={`px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 whitespace-nowrap ${col.headerClassName || ''}`}
               >
                 {col.header}
               </th>

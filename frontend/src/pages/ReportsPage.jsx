@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Filter } from 'lucide-react';
 import { getReportsApi } from '../api/reportApi';
 import { useToast } from '../hooks/useToast';
 import { extractApiError } from '../utils/validators';
 import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
-import EmptyState from '../components/ui/EmptyState';
-import Spinner from '../components/ui/Spinner';
+import PageHeader from '../components/ui/PageHeader';
+import { CardSkeleton, TableSkeleton } from '../components/ui/Skeleton';
+import Table from '../components/ui/Table';
 
 export default function ReportsPage() {
   const toast = useToast();
@@ -39,36 +41,113 @@ export default function ReportsPage() {
   const activePct = Math.round((summary.activeUsers / totalSafe) * 100);
   const inactivePct = summary.totalUsers === 0 ? 0 : 100 - activePct;
 
+  const selectedRoleName = (report?.roles || []).find((r) => r._id === roleFilter)?.name;
+
+  const roleColumns = [
+    {
+      key: 'roleName',
+      header: 'Role',
+      render: (row) => <span className="font-medium text-slate-900 dark:text-white">{row.roleName}</span>,
+    },
+    {
+      key: 'active',
+      header: 'Active',
+      headerClassName: 'text-right',
+      cellClassName: 'text-right',
+      render: (row) => <Badge color="emerald">{row.active}</Badge>,
+    },
+    {
+      key: 'inactive',
+      header: 'Inactive',
+      headerClassName: 'text-right',
+      cellClassName: 'text-right',
+      render: (row) => <Badge color="slate">{row.inactive}</Badge>,
+    },
+    {
+      key: 'total',
+      header: 'Total',
+      headerClassName: 'text-right',
+      cellClassName: 'text-right font-semibold text-slate-900 dark:text-white',
+    },
+  ];
+
+  const deptColumns = [
+    {
+      key: 'department',
+      header: 'Department',
+      render: (row) => <span className="font-medium text-slate-900 dark:text-white">{row.department}</span>,
+    },
+    {
+      key: 'active',
+      header: 'Active',
+      headerClassName: 'text-right',
+      cellClassName: 'text-right',
+      render: (row) => <Badge color="emerald">{row.active}</Badge>,
+    },
+    {
+      key: 'inactive',
+      header: 'Inactive',
+      headerClassName: 'text-right',
+      cellClassName: 'text-right',
+      render: (row) => <Badge color="slate">{row.inactive}</Badge>,
+    },
+    {
+      key: 'total',
+      header: 'Total',
+      headerClassName: 'text-right',
+      cellClassName: 'text-right font-semibold text-slate-900 dark:text-white',
+    },
+  ];
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Reports</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Staff breakdown by role, department, and active status.
-          </p>
-        </div>
+      <PageHeader
+        title="Reports"
+        subtitle="Staff breakdown by role, department, and active status."
+        breadcrumbs={[{ label: 'Reports' }]}
+        actions={
+          <div className="flex items-center gap-2">
+            <select
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value)}
+              aria-label="Filter report by role"
+              className="w-48 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:border-indigo-500 focus:ring-indigo-500/20"
+            >
+              <option value="">All Roles</option>
+              {(report?.roles || []).map((r) => (
+                <option key={r._id} value={r._id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+            {roleFilter && (
+              <Button variant="outline" size="md" onClick={() => setRoleFilter('')}>
+                Clear
+              </Button>
+            )}
+          </div>
+        }
+      />
 
-        <div className="w-full sm:w-56">
-          <select
-            value={roleFilter}
-            onChange={(e) => setRoleFilter(e.target.value)}
-            aria-label="Filter report by role"
-            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:border-indigo-500 focus:ring-indigo-500/20"
-          >
-            <option value="">All Roles</option>
-            {(report?.roles || []).map((r) => (
-              <option key={r._id} value={r._id}>
-                {r.name}
-              </option>
-            ))}
-          </select>
+      {selectedRoleName && (
+        <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+          <Filter className="h-3.5 w-3.5 text-indigo-500" />
+          <span>Showing report data filtered by role:</span>
+          <Badge color="indigo">{selectedRoleName}</Badge>
         </div>
-      </div>
+      )}
 
       {loading ? (
-        <div className="py-20">
-          <Spinner size="lg" label="Generating reports..." />
+        <div className="space-y-6">
+          <CardSkeleton count={3} />
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <Card padding="p-0">
+              <TableSkeleton rows={4} cols={4} />
+            </Card>
+            <Card padding="p-0">
+              <TableSkeleton rows={4} cols={4} />
+            </Card>
+          </div>
         </div>
       ) : error ? (
         <Card className="text-center py-10">
@@ -96,7 +175,9 @@ export default function ReportsPage() {
                 </p>
                 <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-300 mt-1">
                   {summary.activeUsers}{' '}
-                  <span className="text-sm font-medium">({summary.totalUsers ? activePct : 0}%)</span>
+                  <span className="text-sm font-medium">
+                    ({summary.totalUsers ? activePct : 0}%)
+                  </span>
                 </p>
               </div>
               <div className="rounded-xl bg-rose-50/70 dark:bg-rose-950/30 p-4">
@@ -111,7 +192,7 @@ export default function ReportsPage() {
             </div>
 
             {summary.totalUsers > 0 && (
-              <div className="h-3 w-full rounded-full bg-rose-200 dark:bg-rose-900/60 overflow-hidden flex">
+              <div className="h-3 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden flex">
                 <div
                   className="bg-emerald-500 h-full transition-all duration-500"
                   style={{ width: `${activePct}%` }}
@@ -128,48 +209,12 @@ export default function ReportsPage() {
                   Users by Role
                 </h2>
               </div>
-              {(report?.usersByRole || []).length === 0 ? (
-                <EmptyState title="No role data available" />
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="bg-slate-50 dark:bg-slate-800/40 border-b border-slate-200 dark:border-slate-800">
-                        <th className="px-5 py-3 text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
-                          Role
-                        </th>
-                        <th className="px-5 py-3 text-xs font-semibold uppercase text-slate-500 dark:text-slate-400 text-right">
-                          Active
-                        </th>
-                        <th className="px-5 py-3 text-xs font-semibold uppercase text-slate-500 dark:text-slate-400 text-right">
-                          Inactive
-                        </th>
-                        <th className="px-5 py-3 text-xs font-semibold uppercase text-slate-500 dark:text-slate-400 text-right">
-                          Total
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                      {report.usersByRole.map((item) => (
-                        <tr key={item.roleId} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
-                          <td className="px-5 py-3.5 text-sm font-medium text-slate-900 dark:text-white">
-                            {item.roleName}
-                          </td>
-                          <td className="px-5 py-3.5 text-sm text-right">
-                            <Badge color="emerald">{item.active}</Badge>
-                          </td>
-                          <td className="px-5 py-3.5 text-sm text-right">
-                            <Badge color="rose">{item.inactive}</Badge>
-                          </td>
-                          <td className="px-5 py-3.5 text-sm font-semibold text-right text-slate-900 dark:text-white">
-                            {item.total}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+              <Table
+                columns={roleColumns}
+                data={report?.usersByRole || []}
+                keyField="roleId"
+                emptyTitle="No role data available"
+              />
             </Card>
 
             <Card padding="p-0" className="overflow-hidden">
@@ -178,51 +223,12 @@ export default function ReportsPage() {
                   Users by Department
                 </h2>
               </div>
-              {(report?.usersByDepartment || []).length === 0 ? (
-                <EmptyState title="No department data available" />
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="bg-slate-50 dark:bg-slate-800/40 border-b border-slate-200 dark:border-slate-800">
-                        <th className="px-5 py-3 text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
-                          Department
-                        </th>
-                        <th className="px-5 py-3 text-xs font-semibold uppercase text-slate-500 dark:text-slate-400 text-right">
-                          Active
-                        </th>
-                        <th className="px-5 py-3 text-xs font-semibold uppercase text-slate-500 dark:text-slate-400 text-right">
-                          Inactive
-                        </th>
-                        <th className="px-5 py-3 text-xs font-semibold uppercase text-slate-500 dark:text-slate-400 text-right">
-                          Total
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                      {report.usersByDepartment.map((item) => (
-                        <tr
-                          key={item.department}
-                          className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30"
-                        >
-                          <td className="px-5 py-3.5 text-sm font-medium text-slate-900 dark:text-white">
-                            {item.department}
-                          </td>
-                          <td className="px-5 py-3.5 text-sm text-right">
-                            <Badge color="emerald">{item.active}</Badge>
-                          </td>
-                          <td className="px-5 py-3.5 text-sm text-right">
-                            <Badge color="rose">{item.inactive}</Badge>
-                          </td>
-                          <td className="px-5 py-3.5 text-sm font-semibold text-right text-slate-900 dark:text-white">
-                            {item.total}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+              <Table
+                columns={deptColumns}
+                data={report?.usersByDepartment || []}
+                keyField="department"
+                emptyTitle="No department data available"
+              />
             </Card>
           </div>
         </>

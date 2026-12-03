@@ -250,3 +250,52 @@ Returns the logged-in user's profile.
 
 ### `PUT /profile` (`profile: edit`)
 Updates `name`, `department`, `phone`, and optionally password (`currentPassword` + `newPassword`). Attempting to pass a different `role` returns `403 Forbidden`.
+
+---
+
+## 8. Leave Management
+
+### Leave Schema (`Leave`)
+- `employee`: ObjectId (`User`, required, taken from JWT)
+- `leaveType`: `"Casual" | "Sick" | "Paid" | "Unpaid"`
+- `startDate`, `endDate`: Date (UTC midnight; start cannot be in the past; end cannot be before start)
+- `totalDays`: Number (calculated inclusive day count)
+- `reason`: String (5–500 characters)
+- `status`: `"Pending" | "Approved" | "Rejected" | "Cancelled"`
+- `reviewedBy`: ObjectId (`User`, nullable)
+- `reviewedAt`: Date (nullable)
+- `reviewComment`: String (required when rejecting)
+
+### `GET /leaves/summary` (`leaves: view`)
+Returns `{ myCounts: { pending, approved, rejected, cancelled, total }, teamPendingCount, canReviewLeaves }`.
+
+### `GET /leaves/my` (`leaves: view`)
+Returns the logged-in user's own leave requests with pagination (`page`, `limit=10`, optional `status`).
+
+### `GET /leaves/team` (`leaves: view` + `leaves: edit`)
+Returns team leave requests with pagination (`page`, `limit=10`, optional `status`, optional `search` by employee name/email). Excludes the caller's own requests; non-Admin reviewers (Managers) only see Employee requests.
+
+### `POST /leaves` (`leaves: create`)
+Submits a new leave request as `Pending`. Enforces date validation, reason length (5–500), and blocks overlapping `Pending`/`Approved` dates (`409`).
+
+**Request Body**
+```json
+{
+  "leaveType": "Casual",
+  "startDate": "2026-12-20",
+  "endDate": "2026-12-22",
+  "reason": "Attending a family event out of town."
+}
+```
+
+### `PATCH /leaves/:id/approve` (`leaves: edit`)
+Approves a `Pending` request (optional `reviewComment`). Rejects self-approval (`403`), Manager-on-Manager review (`403`), and already-processed requests (`400`).
+
+### `PATCH /leaves/:id/reject` (`leaves: edit`)
+Rejects a `Pending` request. Requires a non-empty `reviewComment` (`400`).
+
+### `PATCH /leaves/:id/cancel` (`leaves: delete` or Manager own request)
+Cancels the caller's own `Pending` request (`status` becomes `"Cancelled"`).
+
+### `DELETE /leaves/:id` (`leaves: delete`)
+Admins can delete any request; non-Admins can cancel their own `Pending` request.

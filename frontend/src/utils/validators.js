@@ -9,11 +9,14 @@ export const isValidPhone = (phone) => {
 };
 
 export const extractApiError = (err, fallback = 'Something went wrong. Please try again.') => {
-  if (err?.response?.data?.message) {
-    return err.response.data.message;
+  if (!err?.response) {
+    return 'Cannot reach the server. Please check your connection and try again.';
   }
-  if (err?.message === 'Network Error') {
-    return 'Unable to connect to the server. Please try again later.';
+  if (err.response.status >= 500) {
+    return 'Something went wrong. Please try again.';
+  }
+  if (err.response?.data?.message) {
+    return err.response.data.message;
   }
   return err?.message || fallback;
 };

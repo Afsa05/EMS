@@ -89,7 +89,10 @@ describe('TeamHub Backend API Integration Tests', () => {
     it('blocks deactivated user on login AND invalidates existing token immediately', async () => {
       const deactivatedLogin = await loginAs('ethan.jackson@teamhub.com');
       assert.equal(deactivatedLogin.status, 403);
-      assert.equal(deactivatedLogin.body.message, 'Your account is deactivated.');
+      assert.equal(
+        deactivatedLogin.body.message,
+        'Your account is deactivated. Contact the administrator.'
+      );
 
       const empUser = await User.findOne({ email: 'employee@teamhub.com' });
       empUser.isActive = false;
@@ -319,6 +322,213 @@ describe('TeamHub Backend API Integration Tests', () => {
         .send({ name: 'Emma Davis Updated', department: 'HR', phone: '+1 555-9999' });
       assert.equal(profileOk.status, 200);
       assert.equal(profileOk.body.data.user.name, 'Emma Davis Updated');
+    });
+  });
+
+  describe('Leave Management Module & Business Rules', () => {
+    const futureDateStr = (daysFromToday) => {
+      const d = new Date();
+      d.setDate(d.getDate() + daysFromToday);
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      return `${yyyy}-${mm}-${dd}`;
+    };
+
+    it('validates leave application dates, reason, and overlapping requests', async () => {
+      const pastRes = await request(app)
+        .post('/api/leaves')
+        .set('Authorization', `Bearer ${employeeToken}`)
+        .send({
+          leaveType: 'Casual',
+          startDate: futureDateStr(-2),
+          endDate: futureDateStr(1),
+          reason: 'Past start date test',
+        });
+      assert.equal(pastRes.status, 400);
+
+      const badEndRes = await request(app)
+        .post('/api/leaves')
+        .set('Authorization', `Bearer ${employeeToken}`)
+        .send({
+          leaveType: 'Casual',
+          startDate: futureDateStr(25),
+          endDate: futureDateStr(22),
+          reason: 'End before start test',
+        });
+      assert.equal(badEndRes.status, 400);
+
+      const shortReasonRes = await request(app)
+        .post('/api/leaves')
+        .set('Authorization', `Bearer ${employeeToken}`)
+        .send({
+          leaveType: 'Casual',
+          startDate: futureDateStr(25),
+          endDate: futureDateStr(26),
+          reason: 'Hi',
+        });
+      assert.equal(shortReasonRes.status, 400);
+
+      // Valid request
+      const okRes = await request(app)
+        .post('/api/leaves')
+        .set('Authorization', `Bearer ${employeeToken}`)
+        .send({
+          leaveType: 'Casual',
+          startDate: futureDateStr(30),
+          endDate: futureDateStr(32),
+          reason: 'Attending a family event.',
+        });
+      assert.equal(okRes.status, 201);
+      assert.equal(okRes.body.data.leave.totalDays, 3);
+      assert.equal(okRes.body.data.leave.status, 'Pending');
+
+      // Overlapping request
+      const overlapRes = await request(app)
+        .post('/api/leaves')
+        .set('Authorization', `Bearer ${employeeToken}`)
+        .send({
+          leaveType: 'Sick',
+          startDate: futureDateStr(31),
+          endDate: futureDateStr(33),
+          reason: 'Overlapping date test.',
+        });
+      assert.equal(overlapRes.status, 409);
+      assert.equal(overlapRes.body.message, 'You already have a leave request for these dates.');
+    });
+
+    it('enforces Employee view/cancel/forbidden rules and Manager vs Admin review rules', async () => {
+      // Employee cannot access team requests or approve
+      const empTeam = await request(app)
+        .get('/api/leaves/team')
+        .set('Authorization', `Bearer ${employeeToken}`);
+      assert.equal(empTeam.status, 403);
+
+      // Employee sees own leaves
+      const empMy = await request(app)
+        .get('/api/leaves/my?page=1&limit=10')
+        .set('Authorization', `Bearer ${employeeToken}`);
+      assert.equal(empMy.status, 200);
+      assert.ok(empMy.body.data.leaves.length >= 1);
+
+      const pendingEmpLeave = empMy.body.data.leaves.find((l) => l.status === 'Pending');
+      const approvedEmpLeave = empMy.body.data.leaves.find((l) => l.status === 'Approved');
+
+      // Employee cannot approve own leave
+      const empSelfApprove = await request(app)
+        .patch(`/api/leaves/${pendingEmpLeave._id}/approve`)
+        .set('Authorization', `Bearer ${employeeToken}`)
+        .send({});
+      assert.equal(empSelfApprove.status, 403);
+
+      // Employee cannot cancel an already Approved request
+      const cancelApproved = await request(app)
+        .patch(`/api/leaves/${approvedEmpLeave._id}/cancel`)
+        .set('Authorization', `Bearer ${employeeToken}`);
+      assert.equal(cancelApproved.status, 400);
+
+      // Manager team requests excludes Manager's own/other Manager requests
+      const mgrTeam = await request(app)
+        .get('/api/leaves/team?status=Pending')
+        .set('Authorization', `Bearer ${managerToken}`);
+      assert.equal(mgrTeam.status, 200);
+      const hasManagerLeave = mgrTeam.body.data.leaves.some(
+        (l) => l.employee?.role?.name === 'Manager'
+      );
+      assert.equal(hasManagerLeave, false);
+
+      // Rejection without comment is blocked
+      const rejectNoComment = await request(app)
+        .patch(`/api/leaves/${pendingEmpLeave._id}/reject`)
+        .set('Authorization', `Bearer ${managerToken}`)
+        .send({ reviewComment: '' });
+      assert.equal(rejectNoComment.status, 400);
+
+      // Manager rejects employee leave with comment
+      const rejectOk = await request(app)
+        .patch(`/api/leaves/${pendingEmpLeave._id}/reject`)
+        .set('Authorization', `Bearer ${managerToken}`)
+        .send({ reviewComment: 'Team capacity is tight this week.' });
+      assert.equal(rejectOk.status, 200);
+      assert.equal(rejectOk.body.data.leave.status, 'Rejected');
+
+      // Cannot review a processed request again
+      const reApprove = await request(app)
+        .patch(`/api/leaves/${pendingEmpLeave._id}/approve`)
+        .set('Authorization', `Bearer ${managerToken}`)
+        .send({});
+      assert.equal(reApprove.status, 400);
+      assert.equal(reApprove.body.message, 'This request has already been processed.');
+
+      // Manager creates own leave, cannot review own or another manager's leave, Admin can
+      const mgrApply = await request(app)
+        .post('/api/leaves')
+        .set('Authorization', `Bearer ${managerToken}`)
+        .send({
+          leaveType: 'Paid',
+          startDate: futureDateStr(40),
+          endDate: futureDateStr(41),
+          reason: 'Manager annual break.',
+        });
+      assert.equal(mgrApply.status, 201);
+      const mgrLeaveId = mgrApply.body.data.leave._id;
+
+      const mgrSelfApprove = await request(app)
+        .patch(`/api/leaves/${mgrLeaveId}/approve`)
+        .set('Authorization', `Bearer ${managerToken}`)
+        .send({});
+      assert.equal(mgrSelfApprove.status, 403);
+
+      const adminApproveMgr = await request(app)
+        .patch(`/api/leaves/${mgrLeaveId}/approve`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ reviewComment: 'Approved by Admin' });
+      assert.equal(adminApproveMgr.status, 200);
+      assert.equal(adminApproveMgr.body.data.leave.status, 'Approved');
+    });
+
+    it('allows Employee to cancel own pending request and respects role permission removal', async () => {
+      const createRes = await request(app)
+        .post('/api/leaves')
+        .set('Authorization', `Bearer ${employeeToken}`)
+        .send({
+          leaveType: 'Casual',
+          startDate: futureDateStr(50),
+          endDate: futureDateStr(50),
+          reason: 'Personal errand day.',
+        });
+      assert.equal(createRes.status, 201);
+      const leaveId = createRes.body.data.leave._id;
+
+      const cancelRes = await request(app)
+        .patch(`/api/leaves/${leaveId}/cancel`)
+        .set('Authorization', `Bearer ${employeeToken}`);
+      assert.equal(cancelRes.status, 200);
+      assert.equal(cancelRes.body.data.leave.status, 'Cancelled');
+
+      // Remove leaves permission from Employee role
+      const freshEmpRole = await Role.findById(employeeRole._id);
+      const stripped = freshEmpRole.permissions.map((p) =>
+        p.module === 'leaves' ? { module: 'leaves', view: false, create: false, edit: false, delete: false } : p
+      );
+      await request(app)
+        .put(`/api/roles/${employeeRole._id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ permissions: stripped });
+
+      const blockedLeaves = await request(app)
+        .get('/api/leaves/my')
+        .set('Authorization', `Bearer ${employeeToken}`);
+      assert.equal(blockedLeaves.status, 403);
+
+      // Restore leaves permission
+      const restored = freshEmpRole.permissions.map((p) =>
+        p.module === 'leaves' ? { module: 'leaves', view: true, create: true, edit: false, delete: true } : p
+      );
+      await request(app)
+        .put(`/api/roles/${employeeRole._id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ permissions: restored });
     });
   });
 });

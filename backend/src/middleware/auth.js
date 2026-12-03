@@ -24,7 +24,7 @@ const authenticate = asyncHandler(async (req, _res, next) => {
     decoded = jwt.verify(token, env.jwtSecret);
   } catch (err) {
     if (err.name === 'TokenExpiredError') {
-      throw new AppError('Your session has expired. Please log in again.', 401, null, 'TOKEN_EXPIRED');
+      throw new AppError('Session expired, please log in again.', 401, null, 'TOKEN_EXPIRED');
     }
     throw new AppError('Invalid authentication token. Please log in again.', 401, null, 'INVALID_TOKEN');
   }
@@ -35,7 +35,12 @@ const authenticate = asyncHandler(async (req, _res, next) => {
   }
 
   if (!user.isActive) {
-    throw new AppError('Your account is deactivated.', 401, null, 'ACCOUNT_DEACTIVATED');
+    throw new AppError(
+      'Your account is deactivated. Contact the administrator.',
+      401,
+      null,
+      'ACCOUNT_DEACTIVATED'
+    );
   }
 
   if (!user.role) {

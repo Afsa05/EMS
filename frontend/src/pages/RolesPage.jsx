@@ -12,7 +12,8 @@ import ConfirmModal from '../components/ui/ConfirmModal';
 import EmptyState from '../components/ui/EmptyState';
 import Input from '../components/ui/Input';
 import Modal from '../components/ui/Modal';
-import Spinner from '../components/ui/Spinner';
+import PageHeader from '../components/ui/PageHeader';
+import { CardSkeleton } from '../components/ui/Skeleton';
 
 const buildEmptyPermissions = () =>
   MODULE_META.map((mod) => ({
@@ -51,6 +52,7 @@ export default function RolesPage() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingRole, setEditingRole] = useState(null);
+  const [initialSnapshot, setInitialSnapshot] = useState('');
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [permissions, setPermissions] = useState(buildEmptyPermissions);
@@ -80,33 +82,39 @@ export default function RolesPage() {
   }, [fetchRoles]);
 
   const openCreateModal = () => {
+    const emptyPerms = buildEmptyPermissions();
     setEditingRole(null);
     setName('');
     setDescription('');
-    setPermissions(buildEmptyPermissions());
+    setPermissions(emptyPerms);
+    setInitialSnapshot(JSON.stringify({ name: '', description: '', permissions: emptyPerms }));
     setFormErrors({});
     setModalOpen(true);
   };
 
   const openEditModal = (role) => {
+    const merged = mergeWithAllModules(role.permissions);
     setEditingRole(role);
     setName(role.name || '');
     setDescription(role.description || '');
-    setPermissions(mergeWithAllModules(role.permissions));
+    setPermissions(merged);
+    setInitialSnapshot(
+      JSON.stringify({ name: role.name || '', description: role.description || '', permissions: merged })
+    );
     setFormErrors({});
     setModalOpen(true);
   };
+
+  const isDirty = modalOpen && JSON.stringify({ name, description, permissions }) !== initialSnapshot;
 
   const togglePermissionCell = (moduleKey, action) => {
     setPermissions((prev) =>
       prev.map((item) => {
         if (item.module !== moduleKey) return item;
         const nextVal = !item[action];
-        // If granting create/edit/delete, automatically enable view for convenience
         if (action !== 'view' && nextVal && !item.view) {
           return { ...item, [action]: nextVal, view: true };
         }
-        // If turning off view, clear create/edit/delete
         if (action === 'view' && !nextVal) {
           return { ...item, view: false, create: false, edit: false, delete: false };
         }
@@ -126,16 +134,17 @@ export default function RolesPage() {
     );
   };
 
+  const validateName = (value) => {
+    if (!value.trim()) return 'Role name is required';
+    if (value.trim().length < 2) return 'Role name must be at least 2 characters';
+    return '';
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const errs = {};
-    if (!name.trim()) {
-      errs.name = 'Role name is required';
-    } else if (name.trim().length < 2) {
-      errs.name = 'Role name must be at least 2 characters';
-    }
-    setFormErrors(errs);
-    if (Object.keys(errs).length > 0) return;
+    const nameErr = validateName(name);
+    setFormErrors(nameErr ? { name: nameErr } : {});
+    if (nameErr) return;
 
     setSaving(true);
     try {
@@ -193,39 +202,43 @@ export default function RolesPage() {
     });
   };
 
-  if (loading) {
-    return (
-      <div className="py-20">
-        <Spinner size="lg" label="Loading roles..." />
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Role Management</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Configure roles and module-level permissions. Updates apply immediately.
-          </p>
-        </div>
-        {canCreate && (
-          <Button onClick={openCreateModal}>
-            <Plus className="h-4 w-4" />
-            Create Role
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        title="Role Management"
+        subtitle="Configure roles and module-level permissions. Updates apply immediately."
+        breadcrumbs={[{ label: 'Roles' }]}
+        actions={
+          canCreate && (
+            <Button onClick={openCreateModal}>
+              <Plus className="h-4 w-4" />
+              Create Role
+            </Button>
+          )
+        }
+      />
 
-      {error ? (
+      {loading ? (
+        <CardSkeleton count={3} />
+      ) : error ? (
         <Card className="text-center py-10">
           <p className="text-sm text-rose-600 dark:text-rose-400 mb-3">{error}</p>
           <Button onClick={fetchRoles}>Retry</Button>
         </Card>
       ) : roles.length === 0 ? (
         <Card>
-          <EmptyState title="No roles found" description="Create a role to get started." />
+          <EmptyState
+            title="No roles found"
+            description="Create a role to get started."
+            action={
+              canCreate && (
+                <Button size="sm" onClick={openCreateModal}>
+                  <Plus className="h-4 w-4" />
+                  Create Role
+                </Button>
+              )
+            }
+          />
         </Card>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
@@ -331,6 +344,7 @@ export default function RolesPage() {
       <Modal
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
+        isDirty={isDirty}
         title={editingRole ? `Edit Role: ${editingRole.name}` : 'Create New Role'}
         subtitle="Define role details and tick View, Create, Edit, and Delete permissions per module."
         size="lg"
@@ -343,9 +357,11 @@ export default function RolesPage() {
               required
               disabled={editingRole?.isDefault && editingRole?.name === 'Admin'}
               value={name}
+              onBlur={() => setFormErrors((prev) => ({ ...prev, name: validateName(name) }))}
               onChange={(e) => {
-                setName(e.target.value);
-                if (formErrors.name) setFormErrors({ ...formErrors, name: '' });
+                const val = e.target.value;
+                setName(val);
+                if (formErrors.name) setFormErrors({ ...formErrors, name: validateName(val) });
               }}
               error={formErrors.name}
               placeholder="e.g. Supervisor"

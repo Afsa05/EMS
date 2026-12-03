@@ -9,11 +9,16 @@ TeamHub is a full-stack MERN (MongoDB, Express.js, React, Node.js) internal comp
 - **JWT Authentication**: Secure login/logout with bcrypt password hashing, token expiration handling, invalid token detection, and immediate blocking of deactivated accounts.
 - **Dynamic Role-Based Access Control (RBAC)**:
   - Default roles (`Admin`, `Manager`, `Employee`) seeded automatically with exact module permissions.
-  - Admins can create custom roles and toggle **View**, **Create**, **Edit**, and **Delete** permissions per module (`Dashboard`, `User Management`, `Role Management`, `Reports`, `Settings`, `My Profile`).
+  - Admins can create custom roles and toggle **View**, **Create**, **Edit**, and **Delete** permissions per module (`Dashboard`, `User Management`, `Role Management`, `Leaves`, `Reports`, `Settings`, `My Profile`).
   - Permissions are read from MongoDB on every API request so role updates take effect immediately without re-login.
-  - Protected routes and permission-driven sidebar on the frontend, backed by strict middleware enforcement on every API endpoint.
+  - Protected routes and permission-driven collapsible sidebar on the frontend, backed by strict middleware enforcement on every API endpoint.
+- **Leave Management**:
+  - Employees, Managers, and Admins can apply for Casual, Sick, Paid, or Unpaid leave with date validation, automatic day calculation, overlap detection, and pending request cancellation.
+  - Managers review (approve or reject with required comment) Employee requests; Admins review Manager requests and manage all requests.
+  - Live pending request badge in the sidebar and Leave summary cards on the Dashboard.
 - **User Management**: Full CRUD with MongoDB backend pagination (10 records per page), debounced search by name or email, role filter, unique email enforcement, and self-delete protection.
-- **Dashboard & Reports**: Real-time counts (total users, total roles, active vs. inactive users) and filterable breakdowns by role and department.
+- **Dashboard & Reports**: Real-time counts (total users, total roles, active vs. inactive users), role/status charts, permission-based quick actions, and filterable breakdowns by role and department.
+- **Polished UX & Error Handling**: Skeleton loaders, sticky table headers, live form validation, unsaved-changes confirmation on modals, breadcrumbs, user dropdown menu, ErrorBoundary fallback, and automatic embedded MongoDB fallback in development.
 - **Settings & Profile**: Persistent application settings (`appName`, `defaultTheme`) and self-service profile updates (name, department, phone, optional password change; role is read-only).
 - **Dark & Light Mode**: Persistent across refreshes via `localStorage` with zero theme flash on load, available on every page including Login.
 
@@ -28,7 +33,7 @@ EMS/
 │   │   ├── config/         # Environment & MongoDB connection
 │   │   ├── controllers/    # Route handlers per module
 │   │   ├── middleware/     # JWT auth, RBAC authorize, centralized error handler
-│   │   ├── models/         # Mongoose schemas (User, Role, Settings)
+│   │   ├── models/         # Mongoose schemas (User, Role, Settings, Leave)
 │   │   ├── routes/         # Express route definitions
 │   │   ├── utils/          # Constants, validators, API response helpers, seed script
 │   │   ├── app.js          # Express app setup
@@ -45,7 +50,7 @@ EMS/
 │   │   ├── context/        # AuthContext, ThemeContext, ToastContext
 │   │   ├── guards/         # ProtectedRoute, PublicOnlyRoute
 │   │   ├── hooks/          # useAuth, useTheme, useToast, useDebounce
-│   │   ├── pages/          # Login, Dashboard, Users, Roles, Reports, Settings, Profile, 403, 404
+│   │   ├── pages/          # Login, Dashboard, Users, Roles, Leaves, Reports, Settings, Profile, 403, 404
 │   │   └── utils/          # Constants, permission helpers, validators
 │   ├── .env.example
 │   ├── index.html          # Includes pre-render theme initializer
@@ -124,7 +129,7 @@ cd backend
 npm test
 ```
 
-Runs 10 end-to-end integration tests covering authentication, token expiry/invalidity, deactivated user blocking, RBAC enforcement, immediate permission updates, backend pagination + search + filter, role deletion rules, dashboard, reports, settings, and profile updates using `mongodb-memory-server`.
+Runs 13 end-to-end integration tests covering authentication, token expiry/invalidity, deactivated user blocking, RBAC enforcement, immediate permission updates, backend pagination + search + filter, role deletion rules, dashboard, reports, settings, profile updates, and Leave Management business rules using `mongodb-memory-server`.
 
 ### Frontend Production Build
 

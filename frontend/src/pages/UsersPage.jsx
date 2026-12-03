@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { Filter, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import {
   createUserApi,
   deleteUserApi,
@@ -12,12 +12,13 @@ import { useDebounce } from '../hooks/useDebounce';
 import { useToast } from '../hooks/useToast';
 import { DEPARTMENTS, PAGE_SIZE } from '../utils/constants';
 import { extractApiError, extractFieldErrors, isValidEmail, isValidPhone } from '../utils/validators';
-import Badge from '../components/ui/Badge';
+import Badge, { StatusBadge } from '../components/ui/Badge';
 import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
 import ConfirmModal from '../components/ui/ConfirmModal';
 import Input from '../components/ui/Input';
 import Modal from '../components/ui/Modal';
+import PageHeader from '../components/ui/PageHeader';
 import Pagination from '../components/ui/Pagination';
 import Select from '../components/ui/Select';
 import Table from '../components/ui/Table';
@@ -60,6 +61,7 @@ export default function UsersPage() {
   // Modal state
   const [modalOpen, setModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
+  const [initialFormSnapshot, setInitialFormSnapshot] = useState(INITIAL_FORM);
   const [form, setForm] = useState(INITIAL_FORM);
   const [formErrors, setFormErrors] = useState({});
   const [saving, setSaving] = useState(false);
@@ -74,7 +76,7 @@ export default function UsersPage() {
         const res = await getUserRoleOptionsApi();
         setRoleOptions(res.data?.roles || []);
       } catch {
-        // handled silently if options fail; user table still loads
+        // handled silently if options fail
       }
     };
     loadRoleOptions();
@@ -129,18 +131,19 @@ export default function UsersPage() {
   };
 
   const openCreateModal = () => {
-    setEditingUser(null);
-    setForm({
+    const startForm = {
       ...INITIAL_FORM,
       role: roleOptions[0]?._id || '',
-    });
+    };
+    setEditingUser(null);
+    setForm(startForm);
+    setInitialFormSnapshot(startForm);
     setFormErrors({});
     setModalOpen(true);
   };
 
   const openEditModal = (userRow) => {
-    setEditingUser(userRow);
-    setForm({
+    const startForm = {
       name: userRow.name || '',
       email: userRow.email || '',
       password: '',
@@ -148,46 +151,68 @@ export default function UsersPage() {
       department: userRow.department || 'Engineering',
       phone: userRow.phone || '',
       isActive: Boolean(userRow.isActive),
-    });
+    };
+    setEditingUser(userRow);
+    setForm(startForm);
+    setInitialFormSnapshot(startForm);
     setFormErrors({});
     setModalOpen(true);
   };
 
+  const validateField = (field, value) => {
+    if (field === 'name') {
+      if (!value.trim()) return 'Name is required';
+      if (value.trim().length < 2) return 'Name must be at least 2 characters';
+      return '';
+    }
+    if (field === 'email') {
+      if (!value.trim()) return 'Email is required';
+      if (!isValidEmail(value)) return 'Please enter a valid email address';
+      return '';
+    }
+    if (field === 'password') {
+      if (!editingUser) {
+        if (!value) return 'Password is required';
+        if (value.length < 6) return 'Password must be at least 6 characters';
+      } else if (value && value.length < 6) {
+        return 'Password must be at least 6 characters';
+      }
+      return '';
+    }
+    if (field === 'role') {
+      if (!value) return 'Role is required';
+      return '';
+    }
+    if (field === 'phone') {
+      if (!isValidPhone(value)) return 'Please enter a valid phone number';
+      return '';
+    }
+    return '';
+  };
+
+  const handleFieldChange = (field, value) => {
+    setForm((prev) => ({ ...prev, [field]: value }));
+    if (formErrors[field]) {
+      setFormErrors((prev) => ({ ...prev, [field]: validateField(field, value) }));
+    }
+  };
+
+  const handleFieldBlur = (field) => {
+    const err = validateField(field, form[field]);
+    setFormErrors((prev) => ({ ...prev, [field]: err }));
+  };
+
   const validateForm = () => {
     const errs = {};
-    if (!form.name.trim()) {
-      errs.name = 'Name is required';
-    } else if (form.name.trim().length < 2) {
-      errs.name = 'Name must be at least 2 characters';
-    }
-
-    if (!form.email.trim()) {
-      errs.email = 'Email is required';
-    } else if (!isValidEmail(form.email)) {
-      errs.email = 'Please enter a valid email address';
-    }
-
-    if (!editingUser) {
-      if (!form.password) {
-        errs.password = 'Password is required';
-      } else if (form.password.length < 6) {
-        errs.password = 'Password must be at least 6 characters';
-      }
-    } else if (form.password && form.password.length < 6) {
-      errs.password = 'Password must be at least 6 characters';
-    }
-
-    if (!form.role) {
-      errs.role = 'Role is required';
-    }
-
-    if (!isValidPhone(form.phone)) {
-      errs.phone = 'Please enter a valid phone number';
-    }
-
+    ['name', 'email', 'password', 'role', 'phone'].forEach((field) => {
+      const err = validateField(field, form[field]);
+      if (err) errs[field] = err;
+    });
     setFormErrors(errs);
     return Object.keys(errs).length === 0;
   };
+
+  const isFormDirty = JSON.stringify(form) !== JSON.stringify(initialFormSnapshot);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -249,6 +274,9 @@ export default function UsersPage() {
     }
   };
 
+  const selectedRoleName = roleOptions.find((r) => r._id === roleFilter)?.name;
+  const hasActiveFilters = Boolean(searchInput.trim() || roleFilter);
+
   const columns = [
     {
       key: 'name',
@@ -283,11 +311,7 @@ export default function UsersPage() {
     {
       key: 'status',
       header: 'Status',
-      render: (row) => (
-        <Badge color={row.isActive ? 'emerald' : 'rose'}>
-          {row.isActive ? 'Active' : 'Inactive'}
-        </Badge>
-      ),
+      render: (row) => <StatusBadge status={row.isActive ? 'Active' : 'Inactive'} />,
     },
   ];
 
@@ -300,16 +324,16 @@ export default function UsersPage() {
       render: (row) => {
         const isSelf = row._id === currentUser?._id;
         return (
-          <div className="inline-flex items-center justify-end gap-1.5">
+          <div className="inline-flex items-center justify-end gap-1">
             {canEdit && (
               <Button
                 variant="ghost"
                 size="sm"
+                title={`Edit ${row.name}`}
                 onClick={() => openEditModal(row)}
                 aria-label={`Edit ${row.name}`}
               >
                 <Pencil className="h-4 w-4" />
-                <span className="hidden sm:inline">Edit</span>
               </Button>
             )}
             {canDelete && (
@@ -323,7 +347,6 @@ export default function UsersPage() {
                 aria-label={`Delete ${row.name}`}
               >
                 <Trash2 className="h-4 w-4" />
-                <span className="hidden sm:inline">Delete</span>
               </Button>
             )}
           </div>
@@ -334,68 +357,78 @@ export default function UsersPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">User Management</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            View and manage staff accounts, assigned roles, and status.
-          </p>
-        </div>
-        {canCreate && (
-          <Button onClick={openCreateModal}>
-            <Plus className="h-4 w-4" />
-            Add User
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        title="User Management"
+        subtitle="View and manage staff accounts, assigned roles, and status."
+        breadcrumbs={[{ label: 'Users' }]}
+        actions={
+          canCreate && (
+            <Button onClick={openCreateModal}>
+              <Plus className="h-4 w-4" />
+              Add User
+            </Button>
+          )
+        }
+      />
 
       <Card padding="p-0" className="overflow-hidden">
-        <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row gap-3">
-          <div className="relative flex-1">
-            <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchInput}
-              onChange={handleSearchChange}
-              placeholder="Search by name or email..."
-              aria-label="Search users by name or email"
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 pl-10 pr-9 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:border-indigo-500 focus:ring-indigo-500/20"
-            />
-            {searchInput && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchInput('');
-                  setPage(1);
-                }}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                aria-label="Clear search"
+        <div className="p-4 border-b border-slate-200 dark:border-slate-800 space-y-3">
+          <div className="flex flex-col sm:flex-row gap-3">
+            <div className="relative flex-1">
+              <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchInput}
+                onChange={handleSearchChange}
+                placeholder="Search by name or email..."
+                aria-label="Search users by name or email"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 pl-10 pr-9 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:border-indigo-500 focus:ring-indigo-500/20"
+              />
+              {searchInput && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchInput('');
+                    setPage(1);
+                  }}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  aria-label="Clear search"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+
+            <div className="sm:w-52">
+              <select
+                value={roleFilter}
+                onChange={handleRoleFilterChange}
+                aria-label="Filter by role"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:border-indigo-500 focus:ring-indigo-500/20"
               >
-                <X className="h-4 w-4" />
-              </button>
+                <option value="">All Roles</option>
+                {roleOptions.map((r) => (
+                  <option key={r._id} value={r._id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {hasActiveFilters && (
+              <Button variant="outline" size="md" onClick={clearFilters}>
+                Clear Filters
+              </Button>
             )}
           </div>
 
-          <div className="sm:w-52">
-            <select
-              value={roleFilter}
-              onChange={handleRoleFilterChange}
-              aria-label="Filter by role"
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:border-indigo-500 focus:ring-indigo-500/20"
-            >
-              <option value="">All Roles</option>
-              {roleOptions.map((r) => (
-                <option key={r._id} value={r._id}>
-                  {r.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {(searchInput || roleFilter) && (
-            <Button variant="outline" size="md" onClick={clearFilters}>
-              Reset
-            </Button>
+          {hasActiveFilters && (
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+              <Filter className="h-3.5 w-3.5 text-indigo-500" />
+              <span>Active filters:</span>
+              {searchInput.trim() && <Badge color="indigo">Search: &ldquo;{searchInput.trim()}&rdquo;</Badge>}
+              {selectedRoleName && <Badge color="sky">Role: {selectedRoleName}</Badge>}
+            </div>
           )}
         </div>
 
@@ -412,9 +445,23 @@ export default function UsersPage() {
               loading={loading}
               emptyTitle="No users found"
               emptyDescription={
-                searchInput || roleFilter
+                hasActiveFilters
                   ? 'Try adjusting your search query or role filter.'
                   : 'Get started by adding your first staff member.'
+              }
+              emptyAction={
+                hasActiveFilters ? (
+                  <Button variant="outline" size="sm" onClick={clearFilters}>
+                    Clear Filters
+                  </Button>
+                ) : (
+                  canCreate && (
+                    <Button size="sm" onClick={openCreateModal}>
+                      <Plus className="h-4 w-4" />
+                      Add First User
+                    </Button>
+                  )
+                )
               }
             />
             <Pagination
@@ -422,6 +469,7 @@ export default function UsersPage() {
               totalPages={pagination.totalPages}
               totalRecords={pagination.totalRecords}
               pageSize={pagination.pageSize}
+              itemLabel="users"
               onPageChange={setPage}
               disabled={loading}
             />
@@ -432,6 +480,7 @@ export default function UsersPage() {
       <Modal
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
+        isDirty={isFormDirty}
         title={editingUser ? 'Edit User' : 'Add New User'}
         subtitle={
           editingUser
@@ -445,10 +494,8 @@ export default function UsersPage() {
             name="name"
             required
             value={form.name}
-            onChange={(e) => {
-              setForm({ ...form, name: e.target.value });
-              if (formErrors.name) setFormErrors({ ...formErrors, name: '' });
-            }}
+            onBlur={() => handleFieldBlur('name')}
+            onChange={(e) => handleFieldChange('name', e.target.value)}
             error={formErrors.name}
             placeholder="e.g. Jane Doe"
           />
@@ -459,10 +506,8 @@ export default function UsersPage() {
             type="email"
             required
             value={form.email}
-            onChange={(e) => {
-              setForm({ ...form, email: e.target.value });
-              if (formErrors.email) setFormErrors({ ...formErrors, email: '' });
-            }}
+            onBlur={() => handleFieldBlur('email')}
+            onChange={(e) => handleFieldChange('email', e.target.value)}
             error={formErrors.email}
             placeholder="jane.doe@teamhub.com"
           />
@@ -471,12 +516,11 @@ export default function UsersPage() {
             label={editingUser ? 'New Password (optional)' : 'Password'}
             name="password"
             type="password"
+            showPasswordToggle
             required={!editingUser}
             value={form.password}
-            onChange={(e) => {
-              setForm({ ...form, password: e.target.value });
-              if (formErrors.password) setFormErrors({ ...formErrors, password: '' });
-            }}
+            onBlur={() => handleFieldBlur('password')}
+            onChange={(e) => handleFieldChange('password', e.target.value)}
             error={formErrors.password}
             hint={
               editingUser
@@ -492,10 +536,8 @@ export default function UsersPage() {
               name="role"
               required
               value={form.role}
-              onChange={(e) => {
-                setForm({ ...form, role: e.target.value });
-                if (formErrors.role) setFormErrors({ ...formErrors, role: '' });
-              }}
+              onBlur={() => handleFieldBlur('role')}
+              onChange={(e) => handleFieldChange('role', e.target.value)}
               error={formErrors.role}
               placeholder="Select a role"
               options={roleOptions.map((r) => ({ value: r._id, label: r.name }))}
@@ -505,7 +547,7 @@ export default function UsersPage() {
               label="Department"
               name="department"
               value={form.department}
-              onChange={(e) => setForm({ ...form, department: e.target.value })}
+              onChange={(e) => handleFieldChange('department', e.target.value)}
               options={DEPARTMENTS.map((d) => ({ value: d, label: d }))}
             />
           </div>
@@ -514,11 +556,10 @@ export default function UsersPage() {
             label="Phone Number"
             name="phone"
             value={form.phone}
-            onChange={(e) => {
-              setForm({ ...form, phone: e.target.value });
-              if (formErrors.phone) setFormErrors({ ...formErrors, phone: '' });
-            }}
+            onBlur={() => handleFieldBlur('phone')}
+            onChange={(e) => handleFieldChange('phone', e.target.value)}
             error={formErrors.phone}
+            hint="Optional. Example: +1 555-0199"
             placeholder="+1 555-0199"
           />
 
@@ -528,7 +569,9 @@ export default function UsersPage() {
                 Account Active
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Deactivated users cannot log in or use the application.
+                {editingUser?._id === currentUser?._id
+                  ? 'You cannot deactivate your own account.'
+                  : 'Deactivated users cannot log in or use the application.'}
               </p>
             </div>
             <input

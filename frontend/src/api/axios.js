@@ -33,11 +33,15 @@ api.interceptors.response.use(
       window.dispatchEvent(
         new CustomEvent('teamhub:unauthorized', {
           detail: {
-            message: error.response?.data?.message || 'Session expired. Please log in again.',
+            message: error.response?.data?.message || 'Session expired, please log in again.',
             code: error.response?.data?.code || 'UNAUTHORIZED',
           },
         })
       );
+    }
+
+    if (status === 403 && !isLoginCall) {
+      window.dispatchEvent(new CustomEvent('teamhub:forbidden'));
     }
 
     return Promise.reject(error);

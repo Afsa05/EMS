@@ -42,7 +42,12 @@ const login = asyncHandler(async (req, res) => {
   }
 
   if (!user.isActive) {
-    throw new AppError('Your account is deactivated.', 403, null, 'ACCOUNT_DEACTIVATED');
+    throw new AppError(
+      'Your account is deactivated. Contact the administrator.',
+      403,
+      null,
+      'ACCOUNT_DEACTIVATED'
+    );
   }
 
   const token = signToken(user._id);

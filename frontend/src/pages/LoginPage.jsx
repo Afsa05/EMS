@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Building2, Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
-import { getFirstAccessibleRoute } from '../utils/permissions';
+import { MODULE_META } from '../utils/constants';
+import { getFirstAccessibleRoute, hasPermission } from '../utils/permissions';
 import { extractApiError, extractFieldErrors, isValidEmail } from '../utils/validators';
 import Button from '../components/ui/Button';
 import ThemeToggle from '../components/ui/ThemeToggle';
@@ -18,6 +19,7 @@ export default function LoginPage() {
   const { login, appName } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -26,32 +28,55 @@ export default function LoginPage() {
   const [serverError, setServerError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const validate = () => {
+  const validateField = (field, value) => {
+    if (field === 'email') {
+      if (!value.trim()) return 'Email is required';
+      if (!isValidEmail(value)) return 'Please enter a valid email address';
+      return '';
+    }
+    if (field === 'password') {
+      if (!value.trim()) return 'Password is required';
+      return '';
+    }
+    return '';
+  };
+
+  const handleBlur = (field, value) => {
+    const msg = validateField(field, value);
+    setErrors((prev) => ({ ...prev, [field]: msg }));
+  };
+
+  const validateAll = () => {
     const nextErrors = {};
-    if (!email.trim()) {
-      nextErrors.email = 'Email is required';
-    } else if (!isValidEmail(email)) {
-      nextErrors.email = 'Please enter a valid email address';
-    }
-
-    if (!password.trim()) {
-      nextErrors.password = 'Password is required';
-    }
-
+    const emailErr = validateField('email', email);
+    const passErr = validateField('password', password);
+    if (emailErr) nextErrors.email = emailErr;
+    if (passErr) nextErrors.password = passErr;
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
+  };
+
+  const resolveDestination = (loggedInUser) => {
+    const intendedPath = location.state?.from?.pathname;
+    if (intendedPath && intendedPath !== '/login' && intendedPath !== '/unauthorized') {
+      const mod = MODULE_META.find((m) => intendedPath.startsWith(m.path));
+      if (mod && hasPermission(loggedInUser, mod.key, 'view')) {
+        return `${intendedPath}${location.state?.from?.search || ''}`;
+      }
+    }
+    return getFirstAccessibleRoute(loggedInUser);
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setServerError('');
-    if (!validate()) return;
+    if (!validateAll()) return;
 
     setSubmitting(true);
     try {
       const loggedInUser = await login({ email: email.trim(), password });
       toast.success(`Welcome back, ${loggedInUser.name}!`);
-      navigate(getFirstAccessibleRoute(loggedInUser), { replace: true });
+      navigate(resolveDestination(loggedInUser), { replace: true });
     } catch (err) {
       const msg = extractApiError(err, 'Invalid email or password');
       setServerError(msg);
@@ -90,7 +115,9 @@ export default function LoginPage() {
         <div className="w-full max-w-md space-y-6">
           <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-7 sm:p-8 shadow-xl shadow-slate-900/5 dark:shadow-black/30">
             <div className="text-center mb-6">
-              <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Sign in to {appName || 'TeamHub'}</h1>
+              <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
+                Sign in to {appName || 'TeamHub'}
+              </h1>
               <p className="text-sm text-slate-500 dark:text-slate-400 mt-1.5">
                 Enter your staff credentials to access your portal
               </p>
@@ -120,9 +147,11 @@ export default function LoginPage() {
                     type="email"
                     autoComplete="email"
                     value={email}
+                    onBlur={() => handleBlur('email', email)}
                     onChange={(e) => {
-                      setEmail(e.target.value);
-                      if (errors.email) setErrors((prev) => ({ ...prev, email: '' }));
+                      const val = e.target.value;
+                      setEmail(val);
+                      if (errors.email) setErrors((prev) => ({ ...prev, email: validateField('email', val) }));
                     }}
                     placeholder="you@teamhub.com"
                     className={`w-full rounded-lg border pl-10 pr-3.5 py-2.5 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
@@ -151,9 +180,11 @@ export default function LoginPage() {
                     type={showPassword ? 'text' : 'password'}
                     autoComplete="current-password"
                     value={password}
+                    onBlur={() => handleBlur('password', password)}
                     onChange={(e) => {
-                      setPassword(e.target.value);
-                      if (errors.password) setErrors((prev) => ({ ...prev, password: '' }));
+                      const val = e.target.value;
+                      setPassword(val);
+                      if (errors.password) setErrors((prev) => ({ ...prev, password: validateField('password', val) }));
                     }}
                     placeholder="Enter your password"
                     className={`w-full rounded-lg border pl-10 pr-10 py-2.5 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 ${

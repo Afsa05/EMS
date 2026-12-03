@@ -1,4 +1,4 @@
-const MODULES = ['dashboard', 'users', 'roles', 'reports', 'settings', 'profile'];
+const MODULES = ['dashboard', 'users', 'roles', 'reports', 'settings', 'profile', 'leaves'];
 const ACTIONS = ['view', 'create', 'edit', 'delete'];
 
 const MODULE_LABELS = {
@@ -8,9 +8,13 @@ const MODULE_LABELS = {
   reports: 'Reports',
   settings: 'Settings',
   profile: 'My Profile',
+  leaves: 'Leaves',
 };
 
 const DEPARTMENTS = ['Engineering', 'HR', 'Sales', 'Finance', 'Support', 'Operations'];
+
+const LEAVE_TYPES = ['Casual', 'Sick', 'Paid', 'Unpaid'];
+const LEAVE_STATUSES = ['Pending', 'Approved', 'Rejected', 'Cancelled'];
 
 const buildPermission = (module, perms = {}) => ({
   module,
@@ -41,11 +45,12 @@ const DEFAULT_ROLES = [
       fullAccess('reports'),
       fullAccess('settings'),
       fullAccess('profile'),
+      fullAccess('leaves'),
     ],
   },
   {
     name: 'Manager',
-    description: 'Team lead with read-only access to users and reports.',
+    description: 'Team lead with read-only access to users and reports, and leave review access.',
     isDefault: true,
     permissions: [
       viewOnly('dashboard'),
@@ -54,11 +59,12 @@ const DEFAULT_ROLES = [
       viewOnly('reports'),
       noAccess('settings'),
       fullAccess('profile'),
+      buildPermission('leaves', { view: true, create: true, edit: true, delete: false }),
     ],
   },
   {
     name: 'Employee',
-    description: 'Regular staff member with dashboard and own profile access.',
+    description: 'Regular staff member with dashboard, profile, and personal leave access.',
     isDefault: true,
     permissions: [
       viewOnly('dashboard'),
@@ -67,6 +73,7 @@ const DEFAULT_ROLES = [
       noAccess('reports'),
       noAccess('settings'),
       fullAccess('profile'),
+      buildPermission('leaves', { view: true, create: true, edit: false, delete: true }),
     ],
   },
 ];
@@ -76,6 +83,8 @@ module.exports = {
   ACTIONS,
   MODULE_LABELS,
   DEPARTMENTS,
+  LEAVE_TYPES,
+  LEAVE_STATUSES,
   DEFAULT_ROLES,
   buildPermission,
 };

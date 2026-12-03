@@ -1,5 +1,6 @@
 const User = require('../models/User');
 const Role = require('../models/Role');
+const Leave = require('../models/Leave');
 const AppError = require('../utils/appError');
 const { sendSuccess } = require('../utils/apiResponse');
 const { isValidEmail, isValidPhone, isValidObjectId } = require('../utils/validators');
@@ -236,7 +237,11 @@ const deleteUser = asyncHandler(async (req, res) => {
     throw new AppError('User not found', 404);
   }
 
-  await user.deleteOne();
+  await Promise.all([
+    Leave.deleteMany({ employee: user._id }),
+    Leave.updateMany({ reviewedBy: user._id }, { $set: { reviewedBy: null } }),
+    user.deleteOne(),
+  ]);
 
   return sendSuccess(res, {
     statusCode: 200,

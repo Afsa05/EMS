@@ -6,6 +6,7 @@ export default function Pagination({
   totalPages = 1,
   totalRecords = 0,
   pageSize = 10,
+  itemLabel = 'records',
   onPageChange,
   disabled = false,
 }) {
@@ -17,9 +18,10 @@ export default function Pagination({
     <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40">
       <div className="text-sm text-slate-600 dark:text-slate-400">
         Showing <span className="font-semibold text-slate-900 dark:text-white">{startRecord}</span>
-        {' – '}
+        {' to '}
         <span className="font-semibold text-slate-900 dark:text-white">{endRecord}</span> of{' '}
-        <span className="font-semibold text-slate-900 dark:text-white">{totalRecords}</span> records
+        <span className="font-semibold text-slate-900 dark:text-white">{totalRecords}</span>{' '}
+        {itemLabel}
       </div>
 
       <div className="flex items-center gap-3">

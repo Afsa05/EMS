@@ -3,9 +3,13 @@ const connectDB = require('../config/db');
 const Role = require('../models/Role');
 const User = require('../models/User');
 const Settings = require('../models/Settings');
-const { DEFAULT_ROLES } = require('./constants');
+const Leave = require('../models/Leave');
+const { DEFAULT_ROLES, MODULES, buildPermission } = require('./constants');
 
 const DEMO_PASSWORD = 'Password@123';
+
+const addDaysUTC = (baseDate, days) =>
+  new Date(Date.UTC(baseDate.getUTCFullYear(), baseDate.getUTCMonth(), baseDate.getUTCDate() + days));
 
 const seedDatabase = async () => {
   const roleMap = new Map();
@@ -14,8 +18,37 @@ const seedDatabase = async () => {
     let role = await Role.findOne({ name: roleDef.name });
     if (!role) {
       role = await Role.create(roleDef);
+    } else {
+      // Ensure existing default roles get any newly added modules (e.g. leaves)
+      const existingModules = new Set(role.permissions.map((p) => p.module));
+      let modified = false;
+      for (const permDef of roleDef.permissions) {
+        if (!existingModules.has(permDef.module)) {
+          role.permissions.push(permDef);
+          modified = true;
+        }
+      }
+      if (modified) {
+        await role.save();
+      }
     }
     roleMap.set(roleDef.name, role);
+  }
+
+  // Ensure any custom roles also include all known modules
+  const customRoles = await Role.find({ isDefault: false });
+  for (const customRole of customRoles) {
+    const existingModules = new Set(customRole.permissions.map((p) => p.module));
+    let modified = false;
+    for (const mod of MODULES) {
+      if (!existingModules.has(mod)) {
+        customRole.permissions.push(buildPermission(mod, {}));
+        modified = true;
+      }
+    }
+    if (modified) {
+      await customRole.save();
+    }
   }
 
   const existingSettings = await Settings.findOne();
@@ -165,6 +198,99 @@ const seedDatabase = async () => {
 
     for (const userData of sampleUsers) {
       await User.create(userData);
+    }
+  }
+
+  const leaveCount = await Leave.countDocuments();
+  if (leaveCount === 0) {
+    const [adminUser, managerUser, employeeUser, noahUser, oliviaUser] = await Promise.all([
+      User.findOne({ email: 'admin@teamhub.com' }),
+      User.findOne({ email: 'manager@teamhub.com' }),
+      User.findOne({ email: 'employee@teamhub.com' }),
+      User.findOne({ email: 'noah.brown@teamhub.com' }),
+      User.findOne({ email: 'olivia.taylor@teamhub.com' }),
+    ]);
+
+    const now = new Date();
+    const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+
+    const sampleLeaves = [];
+    if (employeeUser) {
+      sampleLeaves.push(
+        {
+          employee: employeeUser._id,
+          leaveType: 'Casual',
+          startDate: addDaysUTC(today, 3),
+          endDate: addDaysUTC(today, 4),
+          totalDays: 2,
+          reason: 'Attending a family wedding out of town.',
+          status: 'Pending',
+        },
+        {
+          employee: employeeUser._id,
+          leaveType: 'Paid',
+          startDate: addDaysUTC(today, 14),
+          endDate: addDaysUTC(today, 16),
+          totalDays: 3,
+          reason: 'Planned annual vacation trip with family.',
+          status: 'Approved',
+          reviewedBy: managerUser?._id || adminUser?._id || null,
+          reviewedAt: now,
+          reviewComment: 'Approved. Have a great trip!',
+        },
+        {
+          employee: employeeUser._id,
+          leaveType: 'Sick',
+          startDate: addDaysUTC(today, -10),
+          endDate: addDaysUTC(today, -9),
+          totalDays: 2,
+          reason: 'Dental surgery recovery and follow-up.',
+          status: 'Rejected',
+          reviewedBy: managerUser?._id || adminUser?._id || null,
+          reviewedAt: addDaysUTC(today, -11),
+          reviewComment: 'Sprint release day conflict; please reschedule non-urgent visit.',
+        }
+      );
+    }
+
+    if (noahUser) {
+      sampleLeaves.push({
+        employee: noahUser._id,
+        leaveType: 'Sick',
+        startDate: addDaysUTC(today, 1),
+        endDate: addDaysUTC(today, 2),
+        totalDays: 2,
+        reason: 'Experiencing seasonal flu and fever.',
+        status: 'Pending',
+      });
+    }
+
+    if (oliviaUser) {
+      sampleLeaves.push({
+        employee: oliviaUser._id,
+        leaveType: 'Unpaid',
+        startDate: addDaysUTC(today, 7),
+        endDate: addDaysUTC(today, 9),
+        totalDays: 3,
+        reason: 'Personal home relocation and moving logistics.',
+        status: 'Pending',
+      });
+    }
+
+    if (managerUser) {
+      sampleLeaves.push({
+        employee: managerUser._id,
+        leaveType: 'Paid',
+        startDate: addDaysUTC(today, 10),
+        endDate: addDaysUTC(today, 11),
+        totalDays: 2,
+        reason: 'Long weekend personal travel.',
+        status: 'Pending',
+      });
+    }
+
+    if (sampleLeaves.length > 0) {
+      await Leave.insertMany(sampleLeaves);
     }
   }
 
