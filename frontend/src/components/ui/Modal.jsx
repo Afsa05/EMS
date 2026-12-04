@@ -23,10 +23,7 @@ export default function Modal({
   }, [isDirty, onClose]);
 
   useEffect(() => {
-    if (!isOpen) {
-      setConfirmDiscard(false);
-      return undefined;
-    }
+    if (!isOpen) return undefined;
 
     const timer = setTimeout(() => {
       const firstField = containerRef.current?.querySelector(
@@ -36,6 +33,15 @@ export default function Modal({
         firstField.focus();
       }
     }, 30);
+
+    return () => clearTimeout(timer);
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setConfirmDiscard(false);
+      return undefined;
+    }
 
     const handleEsc = (e) => {
       if (e.key === 'Escape') {
@@ -49,7 +55,6 @@ export default function Modal({
 
     window.addEventListener('keydown', handleEsc);
     return () => {
-      clearTimeout(timer);
       window.removeEventListener('keydown', handleEsc);
     };
   }, [isOpen, confirmDiscard, requestClose]);
