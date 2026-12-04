@@ -17,7 +17,7 @@ const leaveRoutes = require('./routes/leaveRoutes');
 const app = express();
 
 const allowedOrigins = new Set(
-  [env.clientUrl, env.nodeEnv !== 'production' ? 'https://ems-y5mc.onrender.com' : null].filter(Boolean)
+  [env.clientUrl, env.nodeEnv !== 'production' ? 'http://127.0.0.1:5173' : null].filter(Boolean)
 );
 
 app.use(helmet());
