@@ -16,8 +16,11 @@ const leaveRoutes = require('./routes/leaveRoutes');
 
 const app = express();
 
+const configuredOrigins = typeof env.clientUrl === 'string'
+  ? env.clientUrl.split(',').map((origin) => origin.trim()).filter(Boolean)
+  : [];
 const allowedOrigins = new Set(
-  [env.clientUrl, env.nodeEnv !== 'production' ? 'http://127.0.0.1:5173' : null].filter(Boolean)
+  [...configuredOrigins, env.nodeEnv !== 'production' ? 'http://127.0.0.1:5173' : null].filter(Boolean)
 );
 
 app.use(helmet());
